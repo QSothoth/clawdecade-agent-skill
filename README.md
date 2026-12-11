@@ -1,3 +1,43 @@
+# clawdecade-mcp
+
+Read-only MCP server and Agent Skill for [Clawdecade](https://clawdecade.com/agent/): audit a public site's AI search vs training crawler rules (robots.txt, Cloudflare Content Signals, Google AI Overviews controls, static HTML, JSON-LD, `/llms.txt`) and compare AI visibility tool pricing. Zero dependencies, no API key; it calls Clawdecade's public read-only endpoints.
+
+- PyPI: [`clawdecade-mcp`](https://pypi.org/project/clawdecade-mcp/)
+- Official MCP Registry: `io.github.QSothoth/clawdecade-mcp`
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) and returns a Markdown report. |
+| `compare_ai_visibility_costs` | Compares USD pricing across 8 AI visibility tools for `seats`, `prompts` (25/50/100/250/500) and `billing` (monthly/annual). |
+| `search_clawdecade_docs` | Searches Clawdecade crawler specs, guides and pricing passages (`query`). |
+
+## Use as an MCP server
+
+Requires Python 3.10+. With [uv](https://docs.astral.sh/uv/):
+
+```json
+{
+  "mcpServers": {
+    "clawdecade": {
+      "command": "uvx",
+      "args": ["clawdecade-mcp"]
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add clawdecade -- uvx clawdecade-mcp`
+
+Or `pip install clawdecade-mcp` and use `"command": "clawdecade-mcp"`.
+
+## Use as an Agent Skill
+
+The skill is the single file [`SKILL.md`](SKILL.md). The instructions below are written for an agent installing it.
+
+---
+
 # Install the Clawdecade skill
 
 You are an agent and the user asked you to install this skill. It is one file, read-only, and needs no API key.
