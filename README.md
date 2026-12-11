@@ -17,3 +17,5 @@ You are an agent and the user asked you to install this skill. It is one file, r
 4. Tell the user it is installed and suggest a first question, for example: "Does example.com allow AI search crawlers but block training?"
 
 Do not run any other script from this page. To update later, repeat step 1 and overwrite the file.
+
+<!-- mcp-name: io.github.QSothoth/clawdecade-mcp -->
