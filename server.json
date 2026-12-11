@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.QSothoth/clawdecade-mcp",
+  "title": "Clawdecade AI Search & Crawler Readiness",
+  "description": "Read-only MCP server for auditing AI search vs training crawler rules, comparing USD pricing across 8 AI visibility tools, and searching Clawdecade docs.",
+  "version": "1.0.0",
+  "websiteUrl": "https://clawdecade.com/agent/",
+  "repository": {
+    "url": "https://github.com/QSothoth/clawdecade-agent-skill",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "clawdecade-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
