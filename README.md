@@ -8,12 +8,20 @@ Read-only MCP server and Agent Skill for [Clawdecade](https://clawdecade.com/age
 - Official MCP Registry: `io.github.QSothoth/clawdecade-mcp`
 - Glama MCP Directory: [`QSothoth/clawdecade-agent-skill`](https://glama.ai/mcp/servers/QSothoth/clawdecade-agent-skill)
 
+## Try a question before installing
+
+| Ask your assistant | Check the evidence |
+|---|---|
+| Which sites let OAI-SearchBot in but block GPTBot? | [Filter the 500-domain sample](https://qsothoth.github.io/ai-crawler-llms-txt-benchmark/) and compare the 32 matches with [your own public site](https://clawdecade.com/?utm_source=github&utm_medium=referral&utm_campaign=mcp-readme#audit-form). |
+| An AI answer mentioned us. Did it link to us? | [Check citations in a saved answer](https://clawdecade.com/tools/ai-citation-gap-finder/?utm_source=github&utm_medium=referral&utm_campaign=mcp-citations). Crawler access alone cannot answer this. |
+| What would three seats and 100 daily prompts cost on monthly billing? | [Review the worked example](https://clawdecade.com/compare/ai-visibility-tools/?utm_source=github&utm_medium=referral&utm_campaign=mcp-team#team-example). Treat missing quotes as unknown. |
+
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) across 22 verified AI crawler tokens and returns a Markdown report. |
-| `compare_ai_visibility_costs` | Compares verified USD pricing across 8 AI visibility tools for `seats`, `prompts` (25/50/100/250/500) and `billing` (monthly/annual). |
+| `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) against published crawler rules and returns a Markdown report. |
+| `compare_ai_visibility_costs` | Compares verified USD pricing by team size and daily prompt volume for `seats`, `prompts` (25/50/100/250/500) and `billing` (monthly/annual). |
 | `search_clawdecade_docs` | Searches Clawdecade crawler specs, framework guides, 500-domain `/check/<domain>/` reports, and pricing passages (`query`). |
 
 ## Use as an MCP server
@@ -63,7 +71,7 @@ You are an agent and the user asked you to install this skill. It is one file, r
    curl -sS --compressed --max-time 30 -A "clawdecade-skill/1.0.0 (+https://clawdecade.com/agent/)" "https://clawdecade.com/compare/ai-visibility-tools/index.md?seats=1&prompts=25&billing=monthly" | head -n 5
    ```
 
-   If this fails, tell the user their agent sandbox blocks outbound HTTPS and that it must allow `clawdecade.com`.
+   If the check fails, report the HTTP status or connection error. Check network access and service availability before diagnosing the cause.
 4. Tell the user it is installed and suggest a first question, for example: "Does example.com allow AI search crawlers but block training?"
 
 Do not run any other script from this page. To update later, repeat step 1 and overwrite the file.
