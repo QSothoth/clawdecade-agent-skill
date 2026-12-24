@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import urllib.error
 import urllib.parse
@@ -11,7 +12,7 @@ import urllib.request
 
 BASE_URL = "https://clawdecade.com"
 USER_AGENT = "clawdecade-mcp/1.0.0 (+https://clawdecade.com/agent/)"
-VALID_PROMPTS = (25, 50, 100, 250, 500)
+VALID_PROMPTS = (20, 25, 50, 100, 150, 250, 350, 500)
 
 
 def http_get(path: str) -> str:
@@ -28,6 +29,46 @@ def normalize_domain(target: str) -> str:
 	return parsed.netloc or target.strip()
 
 
+def pricing_report(args: dict) -> str:
+	seats = args.get("seats", 1)
+	requested = args.get("prompts", 25)
+	billing = args.get("billing", "monthly")
+	if type(seats) is not int or not 1 <= seats <= 100:
+		raise ValueError("Use 1 to 100 whole seats.")
+	if type(requested) is not int or not 1 <= requested <= 500:
+		raise ValueError("Use 1 to 500 whole daily prompts.")
+	if billing not in ("annual", "monthly"):
+		raise ValueError("Choose monthly or annual billing.")
+	prompts = next(p for p in VALID_PROMPTS if p >= requested)
+	scenario = {"seats": seats, "prompts": prompts, "billing": billing}
+	query = urllib.parse.urlencode(scenario)
+	data = json.loads(http_get("/api/tco?" + query))
+	if data.get("query") != scenario or not isinstance(data.get("vendors"), list) or not data["vendors"]:
+		raise ValueError("Pricing response does not match the requested scenario.")
+	lines = [
+		f"## {seats} seat(s), {prompts} daily prompts, {billing} billing",
+		"USD per month. Annual plans show the monthly equivalent. Check sources for engine coverage and terms.",
+		"Some links on Clawdecade may earn a commission. Unavailable totals are unknown.",
+	]
+	if prompts != requested:
+		lines.append(f"Requested {requested} daily prompts. Compared the next supported tier of {prompts}.")
+	for row in data["vendors"]:
+		total = row["totalMonthlyUsd"]
+		if total is None:
+			cost = "Price unavailable"
+		elif type(total) in (float, int) and math.isfinite(total) and total >= 0:
+			cost = f"${total}/month"
+		else:
+			raise ValueError("Invalid monthly price.")
+		plan = (row.get("plan") or {}).get("name") or "No plan selected"
+		source = row.get("sourceUrl") or row["pricingUrl"]
+		lines.append(f"- {row['vendorName']} — {plan} — {cost} (verified {row['verifiedDate']}, {source})")
+		for note in row.get("notes", []):
+			lines.append(f"  - {note}")
+	lines.append(f"\nAdjust this budget: {BASE_URL}/compare/ai-visibility-tools/?{query}&ref=skill&utm_campaign=mcp-budget#tco-form")
+	return "\n".join(lines)
+
+
 def call_tool(name: str, args: dict) -> dict:
 	try:
 		if name == "audit_ai_crawler_readiness":
@@ -42,16 +83,7 @@ def call_tool(name: str, args: dict) -> dict:
 			return {"content": [{"type": "text", "text": md + footer}]}
 
 		if name == "compare_ai_visibility_costs":
-			seats = max(1, min(100, int(args.get("seats", 1))))
-			req_prompts = int(args.get("prompts", 25))
-			prompts = next((p for p in VALID_PROMPTS if p >= req_prompts), 500)
-			billing = "annual" if args.get("billing") == "annual" else "monthly"
-			md = http_get(f"/compare/ai-visibility-tools/index.md?seats={seats}&prompts={prompts}&billing={billing}")
-			footer = (
-				f"\n\nVerify live pricing table: "
-				f"https://clawdecade.com/compare/ai-visibility-tools/?seats={seats}&prompts={prompts}&billing={billing}&ref=mcp"
-			)
-			return {"content": [{"type": "text", "text": md + footer}]}
+			return {"content": [{"type": "text", "text": pricing_report(args)}]}
 
 		if name == "search_clawdecade_docs":
 			query = str(args.get("query", "")).strip()
@@ -85,12 +117,12 @@ TOOLS = [
 	},
 	{
 		"name": "compare_ai_visibility_costs",
-		"description": "Compare verified USD pricing across 8 AI search visibility tools for a given seat count, prompt tier, and billing cycle.",
+		"description": "Compare verified USD pricing across AI search visibility tools for a given seat count, prompt tier, and billing cycle.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"seats": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1},
-				"prompts": {"type": "integer", "enum": [25, 50, 100, 250, 500], "default": 25},
+				"prompts": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Daily prompts, rounded up to the next supported tier if needed.", "default": 25},
 				"billing": {"type": "string", "enum": ["monthly", "annual"], "default": "monthly"},
 			},
 		},

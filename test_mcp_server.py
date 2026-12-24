@@ -32,16 +32,37 @@ class McpServerUnitTests(unittest.TestCase):
 		self.assertTrue(res["isError"])
 
 	def test_compare_rounds_prompts_to_next_tier(self) -> None:
-		with mock.patch.object(mcp_server, "http_get", return_value="# Table") as mocked:
-			res = mcp_server.call_tool(
-				"compare_ai_visibility_costs",
-				{"seats": 3, "prompts": 75, "billing": "annual"},
-			)
-		mocked.assert_called_once_with(
-			"/compare/ai-visibility-tools/index.md?seats=3&prompts=100&billing=annual"
-		)
+		row = dict(vendorName="Example", plan={"name":"Team"}, totalMonthlyUsd=71,
+		           sourceUrl="https://example.org/pricing", verifiedDate="2026-12-16")
+		data = dict(query=dict(seats=3, prompts=100, billing="annual"),
+		            vendors=[row, dict(row, vendorName="Missing", totalMonthlyUsd=None, plan=None)])
+		with mock.patch.object(mcp_server, "http_get", return_value=json.dumps(data)) as mocked:
+			res = mcp_server.call_tool("compare_ai_visibility_costs", {"seats":3, "prompts":75, "billing":"annual"})
+		mocked.assert_called_once_with("/api/tco?seats=3&prompts=100&billing=annual")
 		self.assertNotIn("isError", res)
-		self.assertIn("seats=3&prompts=100&billing=annual&ref=mcp", res["content"][0]["text"])
+		for part in ("seats=3&prompts=100&billing=annual&ref=skill", "Requested 75", "Team", "$71/month",
+		             "monthly equivalent", "Price unavailable", "2026-12-16", "https://example.org/pricing"):
+			self.assertIn(part, res["content"][0]["text"])
+
+	def test_refuses_static_empty_mismatched_or_invalid_quotes(self) -> None:
+		q = dict(seats=1, prompts=25, billing="monthly")
+		for response in ["# General pricing", json.dumps(dict(query=q, vendors=[])),
+		                 json.dumps(dict(query=dict(q,seats=5), vendors=[{}])),
+		                 json.dumps(dict(query=q, vendors=[dict(totalMonthlyUsd=-1)]))]:
+			with mock.patch.object(mcp_server, "http_get", return_value=response):
+				self.assertTrue(mcp_server.call_tool("compare_ai_visibility_costs", {})["isError"])
+
+	def test_does_not_silently_downsize(self) -> None:
+		with mock.patch.object(mcp_server, "http_get") as mocked:
+			for args in [{"seats":101},{"prompts":501},{"billing":"weekly"},{"prompts":0},{"seats":True}]:
+				self.assertTrue(mcp_server.call_tool("compare_ai_visibility_costs", args)["isError"])
+			mocked.assert_not_called()
+
+	def test_docs_use_dynamic_endpoint(self) -> None:
+		for name in ("README.md", "SKILL.md"):
+			doc = (SERVER_PATH.parent / name).read_text()
+			self.assertIn("/api/tco?seats=", doc)
+			self.assertNotIn("/compare/ai-visibility-tools/index.md?seats=", doc)
 
 	def test_search_builds_well_known_path(self) -> None:
 		with mock.patch.object(mcp_server, "http_get", return_value="# Results") as mocked:

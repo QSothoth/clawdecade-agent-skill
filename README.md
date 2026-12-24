@@ -21,27 +21,31 @@ Read-only MCP server and Agent Skill for [Clawdecade](https://clawdecade.com/age
 | Tool | What it does |
 |---|---|
 | `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) against published crawler rules and returns a Markdown report. |
-| `compare_ai_visibility_costs` | Compares verified USD pricing by team size and daily prompt volume for `seats`, `prompts` (25/50/100/250/500) and `billing` (monthly/annual). |
+| `compare_ai_visibility_costs` | Compares verified USD pricing by team size and daily prompt volume for `seats`, `prompts` (20/25/50/100/150/250/350/500) and `billing` (monthly/annual). |
 | `search_clawdecade_docs` | Searches Clawdecade crawler specs, framework guides, 500-domain `/check/<domain>/` reports, and pricing passages (`query`). |
 
 ## Use as an MCP server
 
-Requires Python 3.10+. With [uv](https://docs.astral.sh/uv/):
+For scenario pricing, use the repository version with Python 3.10 or newer. The source reads `/api/tco` and checks the returned team size, prompt tier and billing cycle. The static comparison document does not calculate a quote. Installing a published package does not automatically include repository fixes.
+
+```bash
+git clone https://github.com/QSothoth/clawdecade-agent-skill.git
+cd clawdecade-agent-skill
+python3 -B -m unittest test_mcp_server
+```
+
+Replace the example path below with the absolute path to your checkout.
 
 ```json
 {
   "mcpServers": {
     "clawdecade": {
-      "command": "uvx",
-      "args": ["clawdecade-mcp"]
+      "command": "python3",
+      "args": ["/absolute/path/to/clawdecade-agent-skill/mcp_server.py"]
     }
   }
 }
 ```
-
-Claude Code: `claude mcp add clawdecade -- uvx clawdecade-mcp`
-
-Or `pip install clawdecade-mcp` and use `"command": "clawdecade-mcp"`.
 
 ## Try & Inspect on Glama
 
@@ -68,7 +72,7 @@ You are an agent and the user asked you to install this skill. It is one file, r
 3. Check the network from the environment where you run commands:
 
    ```bash
-   curl -sS --compressed --max-time 30 -A "clawdecade-skill/1.0.0 (+https://clawdecade.com/agent/)" "https://clawdecade.com/compare/ai-visibility-tools/index.md?seats=1&prompts=25&billing=monthly" | head -n 5
+   curl -sS --compressed --max-time 30 -A "clawdecade-skill/1.0.0 (+https://clawdecade.com/agent/)" "https://clawdecade.com/api/tco?seats=1&prompts=25&billing=monthly" | head -n 5
    ```
 
    If the check fails, report the HTTP status or connection error. Check network access and service availability before diagnosing the cause.

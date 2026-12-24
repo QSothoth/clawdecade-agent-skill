@@ -13,7 +13,7 @@ Use this skill when the user asks:
 
 - whether a site blocks or allows AI crawlers (GPTBot, OAI-SearchBot, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot and others), or why a site is not cited by AI search;
 - how to allow AI search citation while blocking model training;
-- what an AI search visibility tool (Peec AI, Otterly.AI, Profound, Semrush, SE Ranking, Ahrefs Brand Radar, Surfer, Writesonic) costs for N seats, a prompt volume and monthly or annual billing;
+- what an AI search visibility tool (Promptwatch, Peec AI, Otterly.AI, Profound, Semrush, SE Ranking, Ahrefs Brand Radar, Surfer, Writesonic) costs for N seats, a prompt volume and monthly or annual billing;
 - what changed recently in AI crawler rules or those tools' pricing.
 
 Always query live. Do not answer crawler rules or prices from training memory: both change often.
@@ -31,13 +31,13 @@ curl -sS --compressed --max-time 30 -A "clawdecade-skill/1.0.0 (+https://clawdec
 | Search Clawdecade docs, crawlers and pricing | `/.well-known/search?q=<query>` (or `HTTP QUERY` body) | Ranked Markdown passages (Search for Agents) |
 | Audit a site | `/api/audit?target=<domain-or-https-url>&format=md` | Markdown verdict, fixes, sources |
 | Audit again after the user changed their site | add `&fresh=1` | bypasses the 10-minute result cache |
-| Tool costs for a scenario | `/compare/ai-visibility-tools/index.md?seats=<1-100>&prompts=<25\|50\|100\|250\|500>&billing=<monthly\|annual>` | Markdown table |
-| Same, as JSON | `/api/tco?seats=&prompts=&billing=` | per-vendor plan, base, seat add-on, total or null |
+| Tool costs for a scenario | `/api/tco?seats=<1-100>&prompts=<tier>&billing=<monthly or annual>` | JSON with plan, monthly total or null and sources |
+| General overview | `/compare/ai-visibility-tools/index.md` | Static overview only. Query parameters do not recalculate prices. |
 | Every plan, add-on and source | `/data/pricing.json` | JSON |
 | Recent rule and price changes | `/changes/feed.xml` | Atom |
 | Anything else | `/agent.md` | full agent guide |
 
-Map the user's request to the nearest prompt tier at or above what they need; say which tier you used.
+Use the smallest tier covering the requested daily volume (20, 25, 50, 100, 150, 250, 350, 500). State the tier used. Decline a quote outside 1–100 seats or 1–500 daily prompts. Verify the returned query matches before quoting.
 
 ## Answering
 
