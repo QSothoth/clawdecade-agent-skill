@@ -16,17 +16,26 @@ Read-only MCP server and Agent Skill for [Clawdecade](https://clawdecade.com/age
 | An AI answer mentioned us. Did it link to us? | [Check citations in a saved answer](https://clawdecade.com/tools/ai-citation-gap-finder/?utm_source=github&utm_medium=referral&utm_campaign=mcp-citations). Crawler access alone cannot answer this. |
 | What would three seats and 100 daily prompts cost on monthly billing? | [Review the worked example](https://clawdecade.com/compare/ai-visibility-tools/?utm_source=github&utm_medium=referral&utm_campaign=mcp-team#team-example). Treat missing quotes as unknown. |
 
+## Compare two sites
+
+Use the repository checkout for this feature. For a one-off check, [open the free comparison in your browser](https://clawdecade.com/tools/robots-txt-ai-diff/?utm_source=github&utm_medium=referral&utm_campaign=mcp-compare#diff-workbench-heading). Select Compare, then download the printable report.
+
+In a client running the repository version, ask “Compare the OAI-SearchBot and GPTBot rules for these two public domains.” Supply both domains. The tool sends each public page to Clawdecade's read-only auditor. Use public HTTPS pages without credentials, query strings, fragments or private paths. Prefer a root domain if you want a prefilled browser link.
+
+A missing or unverified robots.txt file yields **Unknown** in the comparison. Read the status and audit time before changing rules. Compare search access separately from model training. For context, [185 sites in the 500-domain sample allowed OAI-SearchBot without a detected llms.txt](https://qsothoth.github.io/ai-crawler-llms-txt-benchmark/search-access.html).
+
 ## Tools
 
 | Tool | What it does |
 |---|---|
 | `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) against published crawler rules and returns a Markdown report. |
+| `compare_ai_crawler_access` | Checks two public pages on different hosts (`target`, `peer`). Returns a six-row rule comparison and a link for repeating the check in a browser. |
 | `compare_ai_visibility_costs` | Compares verified USD pricing by team size and daily prompt volume for `seats`, `prompts` (20/25/50/100/150/250/350/500) and `billing` (monthly/annual). |
 | `search_clawdecade_docs` | Searches Clawdecade crawler specs, framework guides, 500-domain `/check/<domain>/` reports, and pricing passages (`query`). |
 
 ## Use as an MCP server
 
-For scenario pricing, use the repository version with Python 3.10 or newer. The source reads `/api/tco` and checks the returned team size, prompt tier and billing cycle. The static comparison document does not calculate a quote. Installing a published package does not automatically include repository fixes.
+For two-site comparisons and scenario pricing, use the repository version with Python 3.10 or newer. The source reads `/api/tco` and checks the returned team size, prompt tier and billing cycle. The static comparison document does not calculate a quote. Installing a published package does not automatically include repository fixes.
 
 ```bash
 git clone https://github.com/QSothoth/clawdecade-agent-skill.git

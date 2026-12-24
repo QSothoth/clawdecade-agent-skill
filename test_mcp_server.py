@@ -16,16 +16,74 @@ SERVER_PATH = Path(__file__).resolve().parent / "mcp_server.py"
 
 
 class McpServerUnitTests(unittest.TestCase):
-	def test_tools_list_exposes_three_read_only_tools(self) -> None:
+	def test_tools_list_exposes_four_read_only_tools(self) -> None:
 		names = [t["name"] for t in mcp_server.TOOLS]
 		self.assertEqual(
 			names,
-			["audit_ai_crawler_readiness", "compare_ai_visibility_costs", "search_clawdecade_docs"],
+			["audit_ai_crawler_readiness", "compare_ai_visibility_costs", "search_clawdecade_docs", "compare_ai_crawler_access"],
 		)
 
 	def test_audit_requires_target(self) -> None:
 		res = mcp_server.call_tool("audit_ai_crawler_readiness", {"target": "   "})
 		self.assertTrue(res["isError"])
+
+	def test_second_input_checked_before_network(self) -> None:
+		with mock.patch.object(mcp_server,"http_get") as get:
+			for target in ("example.com", "EXAMPLE.com./page", "secret.local", "127.0.0.1",
+			               "https://person:secret@public.org/", "https://public.org/?secret=test",
+			               "https://public.org/#secret", "public.org:123", "internal", "file:///hidden"):
+				r = mcp_server.call_tool("compare_ai_crawler_access",dict(target="example.com",peer=target))
+				self.assertTrue(r["isError"])
+				self.assertNotIn("secret",str(r))
+			get.assert_not_called()
+
+	def reports(self):
+		return [dict(hostname=host,auditedAt="2026-12-24T16:56:00Z",httpStatus=200,
+		             robotsPolicyVerified=True, crawlerMatrix=[
+		                 dict(token=bot, allowed=host=="example.org" or bot!="OAI-SearchBot")
+		                 for bot in (*mcp_server.SEARCH_BOTS,"GPTBot")])
+		        for host in ("example.com","example.org")]
+
+	def run_pair(self, pair, a="example.com"):
+		with mock.patch.object(mcp_server,"http_get",side_effect=list(map(json.dumps,pair))) as get:
+			r = mcp_server.call_tool("compare_ai_crawler_access",dict(target=a,peer="example.org"))
+		self.assertEqual(get.call_count,2)
+		self.assertNotIn("isError",r)
+		return r["content"][0]["text"]
+
+	def test_search_training_and_retest(self):
+		reports = self.reports()
+		reports[0]["crawlerMatrix"][-1]["allowed"] = False
+		t = self.run_pair(reports)
+		self.assertIn("Blocked on A and allowed on B: OAI-SearchBot.",t)
+		self.assertIn("| GPTBot | Block | Allow |",t)
+		self.assertIn("a=example.com&b=example.org#diff-workbench-heading",t)
+
+	def test_unverified_fallback_never_becomes_allow(self):
+		reports = self.reports()
+		reports[1].update(robotsPolicyVerified=False, httpStatus=503, contentSignals={"search":"no"})
+		t = self.run_pair(reports,"example.com/privatepath")
+		self.assertIn("| OAI-SearchBot | Block | Unknown |",t)
+		self.assertIn("search=no",t)
+		self.assertIn("page HTTP 503",t)
+		self.assertNotIn("privatepath",t)
+		self.assertNotIn("Blocked on A",t)
+
+	def test_redirect_and_incomplete_matrix(self):
+		pair = self.reports()
+		pair[1]["hostname"] = pair[0]["hostname"]
+		pair[1]["crawlerMatrix"].pop(1)
+		t = self.run_pair(pair)
+		self.assertIn("same host",t)
+		self.assertIn("Unknown search rules: Claude-SearchBot",t)
+		self.assertNotIn("Blocked on A",t)
+
+	def test_single_audit_does_not_share_paths(self):
+		with mock.patch.object(mcp_server,"http_get",return_value="# Audit") as get:
+			r = mcp_server.call_tool("audit_ai_crawler_readiness",dict(target="example.org/help",fresh=True))
+			get.assert_called_once_with("/api/audit?target=https%3A%2F%2Fexample.org%2Fhelp&format=md&fresh=1")
+			self.assertNotIn("/help",r["content"][0]["text"])
+			self.assertIn("ref=skill",r["content"][0]["text"])
 
 	def test_search_requires_query(self) -> None:
 		res = mcp_server.call_tool("search_clawdecade_docs", {"query": ""})
