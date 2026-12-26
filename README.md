@@ -12,15 +12,15 @@ Read-only MCP server and Agent Skill for [Clawdecade](https://clawdecade.com/age
 
 | Ask your assistant | Check the evidence |
 |---|---|
-| Which sites let OAI-SearchBot in but block GPTBot? | [Filter the 500-domain sample](https://qsothoth.github.io/ai-crawler-llms-txt-benchmark/) and compare the 32 matches with [your own public site](https://clawdecade.com/?utm_source=github&utm_medium=referral&utm_campaign=mcp-readme#audit-form). |
-| An AI answer mentioned us. Did it link to us? | [Check citations in a saved answer](https://clawdecade.com/tools/ai-citation-gap-finder/?utm_source=github&utm_medium=referral&utm_campaign=mcp-citations). Crawler access alone cannot answer this. |
-| What would three seats and 100 daily prompts cost on monthly billing? | [Review the worked example](https://clawdecade.com/compare/ai-visibility-tools/?utm_source=github&utm_medium=referral&utm_campaign=mcp-team#team-example). Treat missing quotes as unknown. |
+| Which sites let OAI-SearchBot in but block GPTBot? | [Filter the 500-domain sample](https://qsothoth.github.io/ai-crawler-llms-txt-benchmark/) and compare the 32 matches with [your own public site](https://clawdecade.com/?ref=skill&utm_campaign=mcp-readme#audit-form). |
+| An AI answer mentioned us. Did it link to us? | [Check citations in a saved answer](https://clawdecade.com/tools/ai-citation-gap-finder/?ref=skill&utm_campaign=mcp-citations). Crawler access alone cannot answer this. |
+| What would three seats and 100 daily prompts cost on monthly billing? | [Review the worked example](https://clawdecade.com/compare/ai-visibility-tools/?ref=skill&utm_campaign=mcp-team#team-example). Treat missing quotes as unknown. |
 
 ## Compare two sites
 
-Use the repository checkout for this feature. For a one-off check, [open the free comparison in your browser](https://clawdecade.com/tools/robots-txt-ai-diff/?utm_source=github&utm_medium=referral&utm_campaign=mcp-compare#diff-workbench-heading). Select Compare, then download the printable report.
+For a one-off check, [open the free comparison in your browser](https://clawdecade.com/tools/robots-txt-ai-diff/?ref=skill&utm_campaign=mcp-compare#diff-workbench-heading). Select Compare, then download the printable report.
 
-In a client running the repository version, ask “Compare the OAI-SearchBot and GPTBot rules for these two public domains.” Supply both domains. The tool sends each public page to Clawdecade's read-only auditor. Use public HTTPS pages without credentials, query strings, fragments or private paths. Prefer a root domain if you want a prefilled browser link.
+In a client running version 1.1.0, ask “Compare the OAI-SearchBot and GPTBot rules for these two public domains.” Supply both domains. The tool sends each public page to Clawdecade's read-only auditor. Use public HTTPS pages without credentials, query strings, fragments or private paths. Prefer a root domain if you want a prefilled browser link.
 
 A missing or unverified robots.txt file yields **Unknown** in the comparison. Read the status and audit time before changing rules. Compare search access separately from model training. For context, [185 sites in the 500-domain sample allowed OAI-SearchBot without a detected llms.txt](https://qsothoth.github.io/ai-crawler-llms-txt-benchmark/search-access.html).
 
@@ -30,30 +30,49 @@ A missing or unverified robots.txt file yields **Unknown** in the comparison. Re
 |---|---|
 | `audit_ai_crawler_readiness` | Audits a public domain (`target`, optional `fresh`) against published crawler rules and returns a Markdown report. |
 | `compare_ai_crawler_access` | Checks two public pages on different hosts (`target`, `peer`). Returns a six-row rule comparison and a link for repeating the check in a browser. |
-| `compare_ai_visibility_costs` | Compares verified USD pricing by team size and daily prompt volume for `seats`, `prompts` (20/25/50/100/150/250/350/500) and `billing` (monthly/annual). |
+| `compare_ai_visibility_costs` | Compares listed monthly costs in USD by `seats`, daily `prompts`, `billing` and optional `engines`. Returns dated sources and a link to reopen your selection. |
 | `search_clawdecade_docs` | Searches Clawdecade crawler specs, framework guides, 500-domain `/check/<domain>/` reports, and pricing passages (`query`). |
+
+## Check a team budget
+
+Ask “Which plans cover six people and 20 daily prompts on ChatGPT, Google AI Overviews and Claude with monthly billing?” [Open these settings in the calculator](https://clawdecade.com/tools/ai-visibility-tco-calculator/?seats=6&prompts=20&billing=monthly&engines=chatgpt,google_aio,claude&ref=skill&utm_campaign=mcp-budget#tco-calc-workbench-heading) to change the team size or try other engines.
+
+```json
+{
+  "seats": 6,
+  "prompts": 20,
+  "billing": "monthly",
+  "engines": ["chatgpt", "google_aio", "claude"]
+}
+```
+
+Choose 1 to 100 seats, 1 to 500 daily prompts and monthly or annual billing. A request between tiers rounds up to the next of 20, 25, 50, 100, 150, 250, 350 or 500. Engine choices are `chatgpt`, `google_aio`, `perplexity` and `claude`. Omit the list for a comparison without an engine filter.
+
+The tool checks your selection against the response from [the pricing API](https://clawdecade.com/api/tco?seats=6&prompts=20&billing=monthly&engines=chatgpt,google_aio,claude). Annual amounts are monthly equivalents. Ask the vendor about unlisted costs and confirm billing terms before purchase. Some links on Clawdecade may earn a commission.
 
 ## Use as an MCP server
 
-For two-site comparisons and scenario pricing, use the repository version with Python 3.10 or newer. The source reads `/api/tco` and checks the returned team size, prompt tier and billing cycle. The static comparison document does not calculate a quote. Installing a published package does not automatically include repository fixes.
+Version 1.1.0 adds the two-site comparison and checks each budget against the live endpoint. Version 1.0.0 returned a static overview for pricing requests. If your client pins that version, update the command and restart the server.
 
-```bash
-git clone https://github.com/QSothoth/clawdecade-agent-skill.git
-cd clawdecade-agent-skill
-python3 -B -m unittest test_mcp_server
-```
-
-Replace the example path below with the absolute path to your checkout.
+With [uv](https://docs.astral.sh/uv/), add this entry to your MCP client configuration.
 
 ```json
 {
   "mcpServers": {
     "clawdecade": {
-      "command": "python3",
-      "args": ["/absolute/path/to/clawdecade-agent-skill/mcp_server.py"]
+      "command": "uvx",
+      "args": ["clawdecade-mcp@1.1.0"]
     }
   }
 }
+```
+
+To run from source with Python 3.10 or newer, use the following commands. In your MCP client, use `python3` as the command with the absolute path to `mcp_server.py` as its only argument.
+
+```bash
+git clone https://github.com/QSothoth/clawdecade-agent-skill.git
+cd clawdecade-agent-skill
+python3 -B -m unittest test_mcp_server
 ```
 
 ## Try & Inspect on Glama

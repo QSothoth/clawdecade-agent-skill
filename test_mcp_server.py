@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import mcp_server
 
@@ -57,7 +59,9 @@ class McpServerUnitTests(unittest.TestCase):
 		t = self.run_pair(reports)
 		self.assertIn("Blocked on A and allowed on B: OAI-SearchBot.",t)
 		self.assertIn("| GPTBot | Block | Allow |",t)
-		self.assertIn("a=example.com&b=example.org#diff-workbench-heading",t)
+		link = urlsplit(t.split()[-1])
+		self.assertEqual(link.fragment, "a=example.com&b=example.org")
+		self.assertNotIn("example.", link.query)
 
 	def test_unverified_fallback_never_becomes_allow(self):
 		reports = self.reports()
@@ -110,6 +114,34 @@ class McpServerUnitTests(unittest.TestCase):
 			with mock.patch.object(mcp_server, "http_get", return_value=response):
 				self.assertTrue(mcp_server.call_tool("compare_ai_visibility_costs", {})["isError"])
 
+	def test_engine_filter_roundtrip_and_nonmatching_response(self):
+		query = dict(seats=6, prompts=20, billing="monthly", engines=["chatgpt", "google_aio", "claude"])
+		row = dict(vendorName="Example", totalMonthlyUsd=None, pricingUrl="https://example.com", verifiedDate="2026-12-16")
+		def run(reply):
+			with mock.patch.object(mcp_server, "http_get", return_value=json.dumps(dict(query=reply, vendors=[row]))) as get:
+				res = mcp_server.call_tool("compare_ai_visibility_costs", dict(query, engines=list(reversed(query["engines"]))))
+			get.assert_called_once()
+			return res, urlsplit(get.call_args.args[0])
+		res, api = run(query)
+		self.assertNotIn("isError", res)
+		text = res["content"][0]["text"]
+		self.assertIn("Price unavailable", text)
+		self.assertIn("Required engines: chatgpt, google_aio, claude", text)
+		link = urlsplit(text.split()[-1])
+		self.assertEqual(link.path, "/tools/ai-visibility-tco-calculator/")
+		self.assertEqual(link.fragment, "tco-calc-workbench-heading")
+		self.assertEqual(parse_qs(api.query)["engines"], query["engines"])
+		self.assertEqual(parse_qs(link.query), dict(parse_qs(api.query), ref=["skill"], utm_campaign=["mcp-budget"]))
+		self.assertTrue(run(dict(query, engines=["chatgpt"]))[0]["isError"])
+		self.assertTrue(run({k:v for k,v in query.items() if k != "engines"})[0]["isError"])
+
+	def test_invalid_engine_filters_never_send_a_cheaper_query(self):
+		with mock.patch.object(mcp_server, "http_get") as get:
+			for value in ([], None, "claude", ["claude", "claude"], ["chatgpt", "other"], [False], [{}]):
+				self.assertTrue(mcp_server.call_tool("compare_ai_visibility_costs", {"engines": value})["isError"])
+			self.assertTrue(mcp_server.call_tool("compare_ai_visibility_costs", {"engine": "claude"})["isError"])
+			get.assert_not_called()
+
 	def test_does_not_silently_downsize(self) -> None:
 		with mock.patch.object(mcp_server, "http_get") as mocked:
 			for args in [{"seats":101},{"prompts":501},{"billing":"weekly"},{"prompts":0},{"seats":True}]:
@@ -132,9 +164,49 @@ class McpServerUnitTests(unittest.TestCase):
 	def test_server_json_manifest_valid(self) -> None:
 		manifest_path = Path(__file__).resolve().parent / "server.json"
 		manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-		self.assertEqual(manifest["version"], "1.0.0")
+		project = (manifest_path.parent / "pyproject.toml").read_text()
+		version = re.search(r'^version = "([^"]+)"$', project, re.M).group(1)
+		self.assertEqual(manifest["version"], version)
+		self.assertEqual(manifest["packages"][0]["version"], version)
+		self.assertEqual(mcp_server.SERVER_INFO["version"], version)
+		self.assertIn("/" + version + " ", mcp_server.USER_AGENT)
 		self.assertEqual(manifest["websiteUrl"], "https://clawdecade.com/agent/")
 		self.assertEqual(manifest["packages"][0]["transport"]["type"], "stdio")
+
+	def test_one_stream_handles_new_and_legacy_clients_and_ignores_notifications(self):
+		meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+		def request(n, method, **kwargs):
+			return json.dumps(dict(jsonrpc="2.0", id=n, method=method, params=kwargs))
+		inputs = [
+			request(0, "initialize", protocolVersion="2024-11-05"),
+			'{"jsonrpc":"2.0","method":"notifications/initialized"}',
+			request(1, "ping"),
+			'{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}',
+			'bad json',
+			request(2, "server/discover", _meta=meta),
+			request("list", "tools/list", _meta=meta),
+			request(3, "tools/call", name="compare_ai_visibility_costs", arguments={"seats": 0}, _meta=meta),
+			request(4, "tools/list", _meta={"io.modelcontextprotocol/protocolVersion": "3000-01-01"}),
+			request(5, "tools/call", name="unknown", arguments={}),
+			request(6, "tools/call", name="compare_ai_visibility_costs", arguments=[]),
+			request(7, "tools/list"),
+		]
+		proc = subprocess.run([sys.executable, str(SERVER_PATH)], input="\n".join(inputs) + "\n",
+		                      text=True, capture_output=True, timeout=10, check=True)
+		replies = [json.loads(line) for line in proc.stdout.splitlines()]
+		self.assertEqual([r["id"] for r in replies], [0, 1, None, 2, "list", 3, 4, 5, 6, 7])
+		self.assertEqual(replies[0]["result"]["protocolVersion"], "2024-11-05")
+		self.assertEqual(replies[1]["result"], {})
+		self.assertEqual(replies[2]["error"]["code"], -32700)
+		self.assertIn("2026-07-28", replies[3]["result"]["supportedVersions"])
+		for r in replies[3:6]:
+			self.assertEqual(r["result"]["resultType"], "complete")
+			self.assertEqual(r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"], mcp_server.SERVER_INFO)
+		self.assertEqual(replies[4]["result"]["cacheScope"], "public")
+		self.assertTrue(replies[5]["result"]["isError"])
+		self.assertEqual([r["error"]["code"] for r in replies[6:9]], [-32022, -32602, -32602])
+		self.assertEqual(replies[9]["result"]["tools"], replies[4]["result"]["tools"])
+		self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[9]["result"]["tools"]))
 
 
 def run_live_smoke() -> None:
